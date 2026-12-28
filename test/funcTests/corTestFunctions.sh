@@ -27,7 +27,7 @@ TMPL_TEST_DIR="${TMPL_TEST_DIR:-/tmp/tmpl-bridge-test}"
 brokerStart() {
   brokerStop
 
-  "$TMPL_BROKER" --port "$TMPL_PORT" --foreground --pretty-print 2 --httpEndpoint "http://localhost:$TMPL_PORT" \
+  "$TMPL_BROKER" --port "$TMPL_PORT" --pretty-print 2 --httpEndpoint "http://localhost:$TMPL_PORT" \
                  --database ramDB --bridges "$TMPL_PLUGIN" --bridgeConfig "$TMPL_TEST_DIR/bridges.json" "$@" \
                  > "$TMPL_TEST_DIR/broker.log" 2>&1 &
   echo $! > "$TMPL_TEST_DIR/broker.pid"

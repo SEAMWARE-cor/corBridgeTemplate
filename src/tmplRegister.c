@@ -78,9 +78,6 @@ static const BridgeBroker* brokerP = NULL;
 //
 static void tmplReceive(const char* endpoint, const char* json, int64_t timeNs)
 {
-  if (brokerP == NULL)
-    return;
-
   int r = brokerP->sampleIn("tmpl", endpoint, json, timeNs);
 
   if ((r != BRIDGE_OK) && (r != BRIDGE_NOT_FOUND))
@@ -182,7 +179,7 @@ static void tmplClose(void)
 
 // -----------------------------------------------------------------------------
 //
-// channelInfoText - "format" out of a Channel's channelInfo: false (and *whyP) for anything else
+// channelInfoText - "format" out of a Channel's channelInfo: BRIDGE_BAD_INPUT (and *whyP) for anything else
 //
 // channelInfo is how to read or carry an endpoint - JSON text, an array of {"key": "...", "value": "..."},
 // both strings, or NULL. The broker checks that shape and never a key: a key the plugin does not know is
@@ -190,12 +187,12 @@ static void tmplClose(void)
 //
 // TODO: your transport's keys (a QoS, a data type, a scale factor)
 //
-static bool channelInfoText(const char* info, bool* textP, const char** whyP)
+static int channelInfoText(const char* info, bool* textP, const char** whyP)
 {
   *textP = false;
 
   if (info == NULL)
-    return true;
+    return BRIDGE_OK;
 
   CorAlloc ka;
   CorJson  cj;
@@ -204,13 +201,19 @@ static bool channelInfoText(const char* info, bool* textP, const char** whyP)
   bool     ok;
 
   if (copy == NULL)
-    return false;
+  {
+    *whyP = "out of memory";
+    return BRIDGE_ERR;
+  }
 
   corAllocBufferInit(&ka, buf, sizeof(buf), 4096, NULL, "tmpl channelInfo");
   corJsonCreate(&cj, &ka);
 
   CorNode* arrayP = corJsonParse(&cj, copy);
   ok = (arrayP != NULL) && (arrayP->type == CorArray);
+
+  if (ok == false)
+    *whyP = "channelInfo is not an array of {key, value}";
 
   for (CorNode* pairP = (ok == true) ? arrayP->value.head : NULL; (pairP != NULL) && (ok == true); pairP = pairP->next)
   {
@@ -236,7 +239,7 @@ static bool channelInfoText(const char* info, bool* textP, const char** whyP)
   corAllocBufferReset(&ka, false);
   free(copy);
 
-  return ok;
+  return (ok == true) ? BRIDGE_OK : BRIDGE_BAD_INPUT;
 }
 
 
@@ -285,20 +288,19 @@ static int tmplChannelAddInfo(const char* endpoint, BridgeChannelKind kind, Brid
     return BRIDGE_UNSUPPORTED;
   }
 
-  if (channelInfoText(info, &text, &why) == false)
-  {
-    if (why == NULL)
-      why = "channelInfo is not an array of {key, value}";
-
-    COR_E("tmpl: '%s': %s", endpoint, why);
-    channelRefused(endpoint, why);
-    return BRIDGE_BAD_INPUT;
-  }
-
-  int r = tmplTransportEndpointAdd(endpoint, direction, text, &why);
+  int r = channelInfoText(info, &text, &why);
 
   if (r != BRIDGE_OK)
-    channelRefused(endpoint, (why != NULL) ? why : "the transport would not carry it");
+  {
+    COR_E("tmpl: '%s': %s", endpoint, why);
+    channelRefused(endpoint, why);
+    return r;
+  }
+
+  r = tmplTransportEndpointAdd(endpoint, direction, text, &why);
+
+  if (r != BRIDGE_OK)
+    channelRefused(endpoint, why);
 
   return r;
 }
