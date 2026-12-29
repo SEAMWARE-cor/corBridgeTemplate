@@ -97,8 +97,9 @@ offers). In the order the broker uses them:
 | `src/tmplTransport.h` | the transport's interface: open, close, add/remove an endpoint, send; a receive callback | stays, or grows |
 | `src/tmplTransport.c` | the example transport: a directory of files, polled | replaced by the protocol |
 | `test/funcTests/cases/bridge_tmpl.test` | a broker with this plugin: a value in, a value out, no echo, a refused endpoint | the device becomes the protocol's test peer |
+| `test/unitTests/` | the plugin with no broker: what is refused, what fails, what is out of memory | your transport's, one file per source file |
 | `test/funcTests/corTestFunctions.sh` | `brokerStart`, `deviceWrite`, `entityAwait`, `channels`, ... | `deviceWrite` / `deviceAwait` talk to the peer |
-| `makefile` | `debug` / `release`, `install`, `contract`, `test` | add the transport library to `LIBS` |
+| `makefile` | `debug` / `release`, `install`, `contract`, `test`, `unit`, `coverage` | add the transport library to `LIBS` |
 | `.github/workflows/ci.yml` | contract check, both builds, the tests, against the cor stack | install the transport library |
 
 ## Configuration
@@ -141,7 +142,16 @@ a broker built with `coraine-build <dir>`: `make COR_LIBS=<dir>`, and
 
 ## Testing
 
-    make test
+    make unit            # the unit tests: no broker, no device - test/unitTests/, one file per source file
+    make unit-san        # ... under the address and undefined-behaviour sanitizers
+    make unit-valgrind   # ... under valgrind
+    make test            # the functional tests: a broker with this plugin
+    make coverage        # both, and the lines of each source file that they ran
+
+The unit tests register and drive the plugin as the broker does, with corBridge's `bridgeTestBroker` on the
+broker's side: it writes down every call the plugin makes, and a test checks what was said. What does not happen
+by itself - no memory, no thread, a short read - is a mock (`test/unitTests/mocks.h`). Together the two reach
+every line of the template; keep it so in the bridge.
 
 Starts `coraine` (from `PATH`: the coraine package, or `. <dir>/install/env` after `coraine-build`) on
 port 19026 with ramDB - no database server - loads `./tmpl.so` by path, and runs

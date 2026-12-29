@@ -177,11 +177,15 @@ static void pollOnce(void)
         endpoint = strdup(eP->endpoint);
         json     = (eP->text == true) ? jsonString(content) : strdup(content);
 
-        free(eP->last);
-        eP->last = content;
+        if ((endpoint != NULL) && (json != NULL))
+        {
+          free(eP->last);
+          eP->last = content;
+          content  = NULL;
+        }                                             // else no memory: the next poll reports it
       }
-      else
-        free(content);
+
+      free(content);
     }
 
     pthread_mutex_unlock(&mtx);
@@ -360,6 +364,18 @@ int tmplTransportEndpointAdd(const char* endpoint, BridgeDirection direction, bo
 
   freeP->endpoint  = strdup(endpoint);
   freeP->path      = strdup(path);
+
+  if ((freeP->endpoint == NULL) || (freeP->path == NULL))
+  {
+    free(freeP->endpoint);
+    free(freeP->path);
+    memset(freeP, 0, sizeof(*freeP));
+    pthread_mutex_unlock(&mtx);
+    *whyP = "out of memory";
+    COR_E("tmpl: '%s': %s", endpoint, *whyP);
+    return BRIDGE_ERR;
+  }
+
   freeP->direction = direction;
   freeP->text      = text;
   freeP->last      = fileRead(path);                  // what is there already is not news
